@@ -70,7 +70,7 @@ try{embedded=self!==top}catch{}
 try{db=JSON.parse(localStorage.getItem(KEY))}catch{}
 if(!db||!Array.isArray(db.decks))db={mode:'flip',dir:'fb',decks:[deck('Beispiel: Reise-Englisch','en-GB','de-DE',[['the luggage','das Gepäck'],['the departure','die Abreise'],['the receipt','die Quittung'],['to borrow','ausleihen'],['the neighbourhood','die Nachbarschaft'],['reliable','zuverlässig'],['to complain','sich beschweren'],['the bill','die Rechnung']])]};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));saved=true}catch{if(saved)say('Speichern ist hier nicht möglich. Der Fortschritt geht beim Schließen verloren.');saved=false}}
-let ready=[];fetch('stapel.json').then(r=>r.json()).then(x=>{ready=x;offer()}).catch(()=>{});
+let ready=[];fetch('stapel.json').then(r=>r.json()).then(x=>{ready=x;refresh();offer()}).catch(()=>{});
 let timer;
 function say(t,undo){clearTimeout(timer);$('msg').innerHTML='<span></span>'+(undo?'<button>Rückgängig</button>':'');$('msg').firstChild.textContent=t;$('msg').hidden=false;if(undo)$('msg').lastChild.onclick=()=>{$('msg').hidden=true;undo()};timer=setTimeout(()=>$('msg').hidden=true,undo?8000:4500)}
 const due=d=>d.cards.filter(c=>c.due<=day());
@@ -96,11 +96,25 @@ function home(){
   $('load').onclick=()=>load($('code').value);
   $('backup').onclick=()=>give(JSON.stringify({app:KEY,decks:db.decks}),'Sicherung Vokabeltrainer');
 }
+// Neue Sätze in bereits übernommene Stapel nachtragen. src merkt sich, was schon geliefert wurde, damit Gelöschtes wegbleibt.
+function refresh(){
+  let n=0,name;
+  for(const r of ready)for(const d of db.decks.filter(d=>d.name===r[0])){
+    const known=new Set(d.src||d.cards.map(c=>c.f)),add=r[3].filter(p=>!known.has(p[0]));
+    if(d.src&&!add.length)continue;
+    const own=new Set(d.cards.map(c=>c.f)),fresh=add.filter(p=>!own.has(p[0])).map(p=>card(p[0],p[1]));
+    d.cards.push(...fresh);d.src=[...new Set([...(d.src||[]),...r[3].map(p=>p[0])])];save();
+    if(fresh.length){n+=fresh.length;name=r[0]}
+  }
+  if(!n)return;
+  if($('ready')&&!$('nn').value&&!$('code').value)home();
+  say(`${n===1?'1 neuer Satz':n+' neue Sätze'} in „${name}“.`);
+}
 // Mitgelieferte Stapel, die noch nicht übernommen sind
 function offer(){
   const el=$('ready');if(!el)return;const left=ready.filter(r=>!db.decks.some(d=>d.name===r[0]));
   el.innerHTML=left.length?'<h2>Fertige Stapel</h2>'+left.map((r,i)=>`<div class="word"><span>${esc(r[0])}<br><small class="soft">${count(r[3].length)}</small></span><button data-i="${i}" aria-label="${esc(r[0])} hinzufügen">Hinzufügen</button></div>`).join(''):'';
-  el.onclick=e=>{const r=left[e.target.dataset.i];if(!r)return;db.decks.push(deck(...r));save();const y=scrollY;home();scrollTo(0,y);say(`„${r[0]}“ hinzugefügt.`)};
+  el.onclick=e=>{const r=left[e.target.dataset.i];if(!r)return;db.decks.push({...deck(...r),src:r[3].map(p=>p[0])});save();const y=scrollY;home();scrollTo(0,y);say(`„${r[0]}“ hinzugefügt.`)};
 }
 function load(t){
   try{
