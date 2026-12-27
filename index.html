@@ -43,6 +43,11 @@ label{display:block;font-weight:600;margin:12px 0 4px}
 #flash{display:flex;flex-direction:column;justify-content:center;width:100%;min-height:270px;margin:16px 0;padding:24px;background:var(--card);color:var(--cardink);border:0;border-radius:14px;text-align:center;font-weight:400;overflow-wrap:anywhere}
 #flash strong{font-size:32px;line-height:1.15}
 #flash.long strong{font-size:25px}
+#flash .laut{font-size:18px;margin-top:8px}
+.laut b{text-decoration:underline;text-underline-offset:3px}
+.word .laut{font-size:15px;color:var(--soft)}.word button.play{padding:8px 13px}
+#words .word{flex-wrap:wrap;padding:10px 0 4px}#words .word>span{flex:1 1 100%}#words .play{margin-inline-end:auto}
+details{margin:14px 0}summary{cursor:pointer;font-weight:600;min-height:44px;padding:9px 0}
 #flash hr{width:100%;border:0;border-top:2px solid #d84a3a;margin:20px 0}
 .word{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}
 .word span{flex:1;overflow-wrap:anywhere}
@@ -70,7 +75,12 @@ try{embedded=self!==top}catch{}
 try{db=JSON.parse(localStorage.getItem(KEY))}catch{}
 if(!db||!Array.isArray(db.decks))db={mode:'flip',dir:'fb',decks:[deck('Beispiel: Reise-Englisch','en-GB','de-DE',[['the luggage','das Gepäck'],['the departure','die Abreise'],['the receipt','die Quittung'],['to borrow','ausleihen'],['the neighbourhood','die Nachbarschaft'],['reliable','zuverlässig'],['to complain','sich beschweren'],['the bill','die Rechnung']])]};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));saved=true}catch{if(saved)say('Speichern ist hier nicht möglich. Der Fortschritt geht beim Schließen verloren.');saved=false}}
-let ready=[];fetch('stapel.json').then(r=>r.json()).then(x=>{ready=x;refresh();offer()}).catch(()=>{});
+let ready=[],INFO=new Map();
+// Lautschrift und Aufnahme gehören zum Satz, nicht zur Karte: So haben auch alte Stapel beides.
+const laut=(t,l)=>{const s=INFO.get(l+t);return s?`<span class="laut">[${esc(s).replace(/\*([^*]+)\*/g,'<b>$1</b>')}]</span>`:''};
+const clip=(t,l)=>INFO.has(l+t)?'audio/v1/'+t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.mp3':'';
+const HELP='<details><summary>So liest du die Lautschrift</summary><p>Die <b>unterstrichene</b> Silbe wird betont.</p><p>ă wie das e in „Bitte“<br>î zwischen i und ü, die Zunge weit hinten<br>ß immer scharf wie in „Fuß“<br>s immer weich wie in „Sonne“<br>zh wie das J in „Journal“<br>dsch wie in „Dschungel“<br>w wie in „Wasser“, z wie in „Zug“<br>ⁱ nur angehaucht, kaum hörbar<br>r mit der Zungenspitze gerollt<br>ea, oa, ie: beide Vokale sprechen, ineinander gleitend</p></details>';
+fetch('stapel.json').then(r=>r.json()).then(x=>{ready=x;INFO=new Map(x.flatMap(r=>r[3].map(p=>[r[1]+p[0],p[2]])));refresh();offer();stock()}).catch(()=>{});
 let timer;
 function say(t,undo){clearTimeout(timer);$('msg').innerHTML='<span></span>'+(undo?'<button>Rückgängig</button>':'');$('msg').firstChild.textContent=t;$('msg').hidden=false;if(undo)$('msg').lastChild.onclick=()=>{$('msg').hidden=true;undo()};timer=setTimeout(()=>$('msg').hidden=true,undo?8000:4500)}
 const due=d=>d.cards.filter(c=>c.due<=day());
@@ -114,12 +124,12 @@ function refresh(){
 function offer(){
   const el=$('ready');if(!el)return;const left=ready.filter(r=>!db.decks.some(d=>d.name===r[0]));
   el.innerHTML=left.length?'<h2>Fertige Stapel</h2>'+left.map((r,i)=>`<div class="word"><span>${esc(r[0])}<br><small class="soft">${count(r[3].length)}</small></span><button data-i="${i}" aria-label="${esc(r[0])} hinzufügen">Hinzufügen</button></div>`).join(''):'';
-  el.onclick=e=>{const r=left[e.target.dataset.i];if(!r)return;db.decks.push({...deck(...r),src:r[3].map(p=>p[0])});save();const y=scrollY;home();scrollTo(0,y);say(`„${r[0]}“ hinzugefügt.`)};
+  el.onclick=e=>{const r=left[e.target.dataset.i];if(!r)return;db.decks.push({...deck(...r),src:r[3].map(p=>p[0])});save();stock();const y=scrollY;home();scrollTo(0,y);say(`„${r[0]}“ hinzugefügt.`)};
 }
 function load(t){
   try{
     if(t.trim()[0]==='{'){const x=JSON.parse(t);let n=0;for(const d of x.decks){const o=deck(d.name,d.lf,d.lb,[]);o.id=String(d.id||o.id);o.cards=d.cards.filter(c=>c.f&&c.b).map(c=>({...card(c.f,c.b),id:String(c.id||uid()),box:Math.min(5,Math.max(1,c.box|0)),due:/^\d{4}-\d\d-\d\d$/.test(c.due)?c.due:day()}));if(db.decks.some(y=>y.id===o.id)){o.id=uid();o.name+=' (Sicherung)'}db.decks.push(o);n++}save();home();say(n+' Stapel eingelesen.');return}
-    const d=unpack(t);if(!d)throw 0;db.decks.push(d);save();open(d.id);say(`„${d.name}“ mit ${count(d.cards.length)} eingelesen.`);
+    const d=unpack(t);if(!d)throw 0;db.decks.push(d);save();stock();open(d.id);say(`„${d.name}“ mit ${count(d.cards.length)} eingelesen.`);
   }catch{say('Das konnte ich nicht lesen. Ist der Text vollständig eingefügt?')}
 }
 function open(id){
@@ -131,11 +141,12 @@ function open(id){
   <h2>Wort hinzufügen</h2><form id="add"><label for="af">${LANG[d.lf]}</label><input id="af" lang="${d.lf}" required autocapitalize="off"><label for="ab">${LANG[d.lb]}</label><input id="ab" lang="${d.lb}" required autocapitalize="off"><div class="row"><button class="main">Hinzufügen</button></div></form>
   <h2>Liste einfügen</h2><label for="list">Eine Zeile je Wort: Wort ; Übersetzung</label><textarea id="list" placeholder="the house ; das Haus"></textarea><div class="row"><button id="bulk">Liste übernehmen</button></div>
   <h2>Stapel weitergeben</h2><p class="soft">${embedded?'Kopiert einen Code, den andere in ihrem Vokabeltrainer einlesen.':'Verschickt einen Link mit allen Wörtern, ohne deinen Lernfortschritt.'}</p><div class="row"><button id="share"${d.cards.length?'':' disabled'}>Weitergeben</button></div><textarea id="out" aria-label="Text zum Kopieren" readonly hidden></textarea>
-  <h2>Alle Wörter</h2>${d.cards.length>8?'<label for="find">Suchen</label><input id="find" type="search">':''}<div id="words"></div>
+  <h2>Alle Wörter</h2>${d.cards.length>8?'<label for="find">Suchen</label><input id="find" type="search">':''}${d.cards.some(c=>laut(c.f,d.lf))?HELP:''}<div id="words"></div>
   <div class="row"><button class="text" id="del">Stapel löschen</button></div>`,home);
-  const words=()=>{const q=($('find')?.value||'').toLowerCase();$('words').innerHTML=d.cards.filter(c=>(c.f+' '+c.b).toLowerCase().includes(q)).map(c=>`<div class="word"><span><b>${esc(c.f)}</b><br>${esc(c.b)}</span><button class="text" data-e="${esc(c.id)}">Ändern</button><button class="text" data-x="${esc(c.id)}">Löschen</button></div>`).join('')};
+  const words=()=>{const q=($('find')?.value||'').toLowerCase();$('words').innerHTML=d.cards.filter(c=>(c.f+' '+c.b).toLowerCase().includes(q)).map(c=>`<div class="word"><span><b>${esc(c.f)}</b>${laut(c.f,d.lf)&&'<br>'+laut(c.f,d.lf)}<br>${esc(c.b)}</span><button class="play" data-p="${esc(c.id)}" aria-label="${esc(c.f)} anhören">▶︎</button><button class="text" data-e="${esc(c.id)}">Ändern</button><button class="text" data-x="${esc(c.id)}">Löschen</button></div>`).join('')};
   words();if($('find'))$('find').oninput=words;
-  $('words').onclick=e=>{const x=e.target.dataset.x,ed=e.target.dataset.e;
+  $('words').onclick=e=>{const x=e.target.dataset.x,ed=e.target.dataset.e,pl=d.cards.find(c=>c.id===e.target.dataset.p);
+    if(pl)d.lf==='de-DE'?speak(pl.b,d.lb):speak(pl.f,d.lf);
     if(x){const i=d.cards.findIndex(c=>c.id===x),c=d.cards[i];d.cards.splice(i,1);save();open(id);say('Wort gelöscht.',()=>{d.cards.splice(i,0,c);save();open(id)})}
     if(ed)edit(d,d.cards.find(c=>c.id===ed))};
   if($('go')){$('mode').value=db.mode;$('dir').value=db.dir;$('mode').onchange=e=>{db.mode=e.target.value;save()};$('dir').onchange=e=>{db.dir=e.target.value;save()};$('go').onclick=()=>learn(d,k?due(d):[...d.cards],!k)}
@@ -151,7 +162,27 @@ function edit(d,c){
 const norm=s=>s.toLowerCase().replace(/\([^)]*\)/g,'').normalize('NFC').replace(/[.,!?;:’'"()]/g,'').replace(/\s+/g,' ').trim();
 // Rumänisch zählt auch ohne Sonderzeichen. Ganze Sätze werden nicht am Komma geteilt.
 const matches=(a,w,l)=>{const n=x=>l==='ro-RO'?norm(x).normalize('NFD').replace(/[\u0300-\u036f]/g,''):norm(x);return !!n(a)&&[w,...w.split(/[.!?]/.test(w)?/[/;]/:/[,/;]/)].some(x=>n(x)===n(a))};
-function speak(t,l){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=l;speechSynthesis.speak(u)}catch{}}
+const player=new Audio(),blobs=new Map();
+// Aufnahme vorab laden, damit sie beim Antippen sofort startet (das iPhone verlangt das).
+async function warm(t,l){const u=clip(t,l);if(!u||blobs.has(u))return;try{const r=await fetch(u);if(r.ok)blobs.set(u,URL.createObjectURL(await r.blob()))}catch{}}
+function speak(t,l,slow){
+  try{speechSynthesis.cancel()}catch{}
+  player.pause();const u=clip(t,l);
+  if(u){player.src=blobs.get(u)||u;player.defaultPlaybackRate=player.playbackRate=slow?.7:1;player.play().catch(e=>{if(e.name!=='AbortError')say('Die Aufnahme lässt sich nicht abspielen. Bist du online?')});return}
+  try{
+    const all=speechSynthesis.getVoices(),v=all.find(v=>v.lang.replace('_','-').toLowerCase()===l.toLowerCase())||all.find(v=>v.lang.slice(0,2).toLowerCase()===l.slice(0,2));
+    if(all.length&&!v)return say(`Auf diesem Gerät fehlt eine Stimme für ${LANG[l]}. Auf dem iPhone findest du Stimmen in den Einstellungen unter „Bedienungshilfen“.`);
+    const x=new SpeechSynthesisUtterance(t);x.lang=l;if(v)x.voice=v;x.rate=slow?.6:.9;speechSynthesis.speak(x);
+  }catch{say('Vorlesen ist auf diesem Gerät nicht möglich.')}
+}
+try{speechSynthesis.getVoices()}catch{}
+// Aufnahmen der übernommenen Stapel für unterwegs speichern
+let stocking=false;
+async function stock(){
+  if(embedded||stocking||!self.caches)return;stocking=true;
+  try{const c=await caches.open('vokabeltrainer-audio-v1');for(const d of db.decks)for(const k of d.cards)for(const u of [clip(k.f,d.lf),clip(k.b,d.lb)])if(u&&!await c.match(u))await c.add(u)}catch{}
+  stocking=false;
+}
 function learn(d,cards,extra){
   const q=[...cards];for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}
   const total=q.length,missed=new Set();let done=0;
@@ -159,13 +190,14 @@ function learn(d,cards,extra){
   const next=()=>{
     if(!q.length){view(d.name,`<h2>Geschafft</h2><p>${total-missed.size} von ${total} auf Anhieb gewusst.</p>${missed.size?'<p>Nicht gewusste Wörter liegen wieder in Fach 1.</p>':''}<div class="row"><button class="main" id="ok">Zum Stapel</button></div>`,()=>open(d.id));$('ok').onclick=()=>open(d.id);return}
     const c=q[0],ask=fb?c.f:c.b,ans=fb?c.b:c.f,la=fb?d.lf:d.lb,lb=fb?d.lb:d.lf;
-    view(d.name,`<p class="soft">Noch ${q.length}, geschafft ${done} von ${total}</p><button id="flash"${Math.max(ask.length,ans.length)>28?' class="long"':''}><strong lang="${la}">${esc(ask)}</strong><span id="ans" hidden></span></button><div id="ctl"></div><button class="text" id="say">Vorlesen</button>`,()=>open(d.id));
-    let shown=false;$('say').onclick=()=>speak(shown?ans:ask,shown?lb:la);
+    const front=la!=='de-DE',ft=front?ask:ans,fl=front?la:lb;warm(ft,fl);
+    view(d.name,`<p class="soft">Noch ${q.length}, geschafft ${done} von ${total}</p><button id="flash"${Math.max(ask.length,ans.length)>28?' class="long"':''}><strong lang="${la}">${esc(ask)}</strong>${laut(ask,la)}<span id="ans" hidden></span></button><div id="ctl"></div><div class="row" id="hear"${front?'':' hidden'}><button id="say">Anhören</button><button id="slow">Langsam anhören</button></div>${laut(ft,fl)?HELP:''}`,()=>open(d.id));
+    let shown=false;$('say').onclick=()=>speak(ft,fl);$('slow').onclick=()=>speak(ft,fl,true);
     const rate=ok=>{q.shift();
       if(ok){done++;if(!missed.has(c.id)&&!extra){c.box=Math.min(5,c.box+1);c.due=day(DAYS[c.box])}else if(missed.has(c.id))c.due=day(1)}
       else{missed.add(c.id);c.box=1;c.due=day();q.splice(Math.min(3,q.length),0,c)}
       save();next()};
-    const show=typed=>{if(shown)return;shown=true;$('ans').hidden=false;$('ans').innerHTML=`<hr><strong lang="${lb}">${esc(ans)}</strong>`;
+    const show=typed=>{if(shown)return;shown=true;$('ans').hidden=false;$('ans').innerHTML=`<hr><strong lang="${lb}">${esc(ans)}</strong>${laut(ans,lb)&&'<br>'+laut(ans,lb)}`;$('hear').hidden=false;if(!front)speak(ft,fl);
       const ok=typed!==undefined&&matches(typed,ans,lb);
       $('ctl').innerHTML=typed===undefined?'<div class="row"><button class="bad" id="no">Nicht gewusst</button><button class="good" id="yes">Gewusst</button></div>':ok?'<p>Richtig.</p><div class="row"><button class="good" id="yes">Weiter</button></div>':`<p>Deine Antwort: ${esc(typed)||'keine'}</p><div class="row"><button class="bad" id="no">Weiter</button><button id="yes">War doch richtig</button></div>`;
       $('yes').onclick=()=>rate(true);if($('no'))$('no').onclick=()=>rate(false);(typed!==undefined&&!ok?$('no'):$('yes')).focus({preventScroll:true})};
@@ -178,7 +210,7 @@ function incoming(){
   try{d=unpack(h)}catch{}
   if(!d){home();say('Der Link ist unvollständig.');return true}
   view('Stapel erhalten',`<h2>${esc(d.name)}</h2><p>${count(d.cards.length)}, ${LANG[d.lf]} und ${LANG[d.lb]}</p><div class="row"><button class="main" id="take">Hier übernehmen</button><button id="copy">Link kopieren</button></div><p class="soft">Hast du den Trainer schon auf dem Home-Bildschirm? Dann kopiere den Link und lies ihn dort unter „Stapel oder Sicherung einlesen“ ein. Die App und Safari speichern getrennt.</p><textarea id="out" aria-label="Text zum Kopieren" readonly hidden></textarea>`,home);
-  $('take').onclick=()=>{db.decks.push(d);save();open(d.id)};
+  $('take').onclick=()=>{db.decks.push(d);save();stock();open(d.id)};
   $('copy').onclick=async()=>{const t=location.origin+location.pathname+h;try{await navigator.clipboard.writeText(t);say('Link kopiert.')}catch{$('out').hidden=false;$('out').value=t;$('out').select()}};
   return true;
 }
