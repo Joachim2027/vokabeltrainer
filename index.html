@@ -42,6 +42,7 @@ label{display:block;font-weight:600;margin:12px 0 4px}
 .boxes i{display:block;background:var(--card);border-radius:5px 5px 0 0;min-height:4px}
 #flash{display:flex;flex-direction:column;justify-content:center;width:100%;min-height:270px;margin:16px 0;padding:24px;background:var(--card);color:var(--cardink);border:0;border-radius:14px;text-align:center;font-weight:400;overflow-wrap:anywhere}
 #flash strong{font-size:32px;line-height:1.15}
+#flash.long strong{font-size:25px}
 #flash hr{width:100%;border:0;border-top:2px solid #d84a3a;margin:20px 0}
 .word{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:4px 0}
 .word span{flex:1;overflow-wrap:anywhere}
@@ -56,7 +57,7 @@ label{display:block;font-weight:600;margin:12px 0 4px}
 <script>
 {
 const KEY='vokabeltrainer.v1', DAYS=[0,0,1,3,7,21];
-const LANG={'de-DE':'Deutsch','en-GB':'Englisch','fr-FR':'Französisch','es-ES':'Spanisch','it-IT':'Italienisch','nl-NL':'Niederländisch','pt-PT':'Portugiesisch','el-GR':'Griechisch','tr-TR':'Türkisch','la':'Latein'};
+const LANG={'de-DE':'Deutsch','en-GB':'Englisch','fr-FR':'Französisch','es-ES':'Spanisch','it-IT':'Italienisch','nl-NL':'Niederländisch','pt-PT':'Portugiesisch','ro-RO':'Rumänisch','el-GR':'Griechisch','tr-TR':'Türkisch','la':'Latein'};
 const $=i=>document.getElementById(i), app=$('app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -69,6 +70,7 @@ try{embedded=self!==top}catch{}
 try{db=JSON.parse(localStorage.getItem(KEY))}catch{}
 if(!db||!Array.isArray(db.decks))db={mode:'flip',dir:'fb',decks:[deck('Beispiel: Reise-Englisch','en-GB','de-DE',[['the luggage','das Gepäck'],['the departure','die Abreise'],['the receipt','die Quittung'],['to borrow','ausleihen'],['the neighbourhood','die Nachbarschaft'],['reliable','zuverlässig'],['to complain','sich beschweren'],['the bill','die Rechnung']])]};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));saved=true}catch{if(saved)say('Speichern ist hier nicht möglich. Der Fortschritt geht beim Schließen verloren.');saved=false}}
+let ready=[];fetch('stapel.json').then(r=>r.json()).then(x=>{ready=x;offer()}).catch(()=>{});
 let timer;
 function say(t,undo){clearTimeout(timer);$('msg').innerHTML='<span></span>'+(undo?'<button>Rückgängig</button>':'');$('msg').firstChild.textContent=t;$('msg').hidden=false;if(undo)$('msg').lastChild.onclick=()=>{$('msg').hidden=true;undo()};timer=setTimeout(()=>$('msg').hidden=true,undo?8000:4500)}
 const due=d=>d.cards.filter(c=>c.due<=day());
@@ -84,13 +86,21 @@ async function give(text,title){if(navigator.share&&!embedded){try{await navigat
 
 function home(){
   view('Vokabeltrainer',`${db.decks.map(d=>`<button class="deck" data-id="${esc(d.id)}"><span>${esc(d.name)}<small>${count(d.cards.length)}</small></span><b>${due(d).length} fällig</b></button>`).join('')||'<p>Noch kein Stapel da. Leg unten deinen ersten an.</p>'}
+  <div id="ready"></div>
   <h2>Neuer Stapel</h2><form id="new"><label for="nn">Name</label><input id="nn" required maxlength="80" placeholder="z. B. Italienisch Urlaub"><div class="row"><div><label for="nf">Vorderseite</label><select id="nf">${opts('en-GB')}</select></div><div><label for="nb">Rückseite</label><select id="nb">${opts('de-DE')}</select></div></div><button class="main">Stapel anlegen</button></form>
   <h2>Stapel oder Sicherung einlesen</h2><p class="soft">Füge einen Link oder Code ein, den du bekommen hast, oder den Text deiner Sicherung.</p><label for="code">Link, Code oder Sicherung</label><textarea id="code"></textarea><div class="row"><button id="load">Einlesen</button><button id="backup">Sicherung kopieren</button></div><textarea id="out" aria-label="Text zum Kopieren" readonly hidden></textarea>
   <p class="soft">Deine Wörter liegen nur auf diesem Gerät. Eine Sicherung enthält alle Stapel mit Lernfortschritt.</p>`);
+  offer();
   app.querySelectorAll('.deck').forEach(b=>b.onclick=()=>open(b.dataset.id));
   $('new').onsubmit=e=>{e.preventDefault();const d=deck($('nn').value,$('nf').value,$('nb').value,[]);db.decks.push(d);save();open(d.id)};
   $('load').onclick=()=>load($('code').value);
   $('backup').onclick=()=>give(JSON.stringify({app:KEY,decks:db.decks}),'Sicherung Vokabeltrainer');
+}
+// Mitgelieferte Stapel, die noch nicht übernommen sind
+function offer(){
+  const el=$('ready');if(!el)return;const left=ready.filter(r=>!db.decks.some(d=>d.name===r[0]));
+  el.innerHTML=left.length?'<h2>Fertige Stapel</h2>'+left.map((r,i)=>`<div class="word"><span>${esc(r[0])}<br><small class="soft">${count(r[3].length)}</small></span><button data-i="${i}" aria-label="${esc(r[0])} hinzufügen">Hinzufügen</button></div>`).join(''):'';
+  el.onclick=e=>{const r=left[e.target.dataset.i];if(!r)return;db.decks.push(deck(...r));save();const y=scrollY;home();scrollTo(0,y);say(`„${r[0]}“ hinzugefügt.`)};
 }
 function load(t){
   try{
@@ -124,8 +134,9 @@ function edit(d,c){
   view('Wort ändern',`<form id="ed"><label for="ef">${LANG[d.lf]}</label><input id="ef" required value="${esc(c.f)}"><label for="eb">${LANG[d.lb]}</label><input id="eb" required value="${esc(c.b)}"><div class="row"><button class="main">Speichern</button></div></form>`,()=>open(d.id));
   $('ed').onsubmit=e=>{e.preventDefault();const f=$('ef').value.trim(),b=$('eb').value.trim();if(!f||!b)return;c.f=f;c.b=b;save();open(d.id)};
 }
-const norm=s=>s.toLowerCase().normalize('NFC').replace(/[.,!?;:’'"()]/g,'').replace(/\s+/g,' ').trim();
-const matches=(a,w)=>!!norm(a)&&[w,...w.split(/[,/;]/)].some(x=>norm(x)===norm(a));
+const norm=s=>s.toLowerCase().replace(/\([^)]*\)/g,'').normalize('NFC').replace(/[.,!?;:’'"()]/g,'').replace(/\s+/g,' ').trim();
+// Rumänisch zählt auch ohne Sonderzeichen. Ganze Sätze werden nicht am Komma geteilt.
+const matches=(a,w,l)=>{const n=x=>l==='ro-RO'?norm(x).normalize('NFD').replace(/[\u0300-\u036f]/g,''):norm(x);return !!n(a)&&[w,...w.split(/[.!?]/.test(w)?/[/;]/:/[,/;]/)].some(x=>n(x)===n(a))};
 function speak(t,l){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=l;speechSynthesis.speak(u)}catch{}}
 function learn(d,cards,extra){
   const q=[...cards];for(let i=q.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[q[i],q[j]]=[q[j],q[i]]}
@@ -134,14 +145,14 @@ function learn(d,cards,extra){
   const next=()=>{
     if(!q.length){view(d.name,`<h2>Geschafft</h2><p>${total-missed.size} von ${total} auf Anhieb gewusst.</p>${missed.size?'<p>Nicht gewusste Wörter liegen wieder in Fach 1.</p>':''}<div class="row"><button class="main" id="ok">Zum Stapel</button></div>`,()=>open(d.id));$('ok').onclick=()=>open(d.id);return}
     const c=q[0],ask=fb?c.f:c.b,ans=fb?c.b:c.f,la=fb?d.lf:d.lb,lb=fb?d.lb:d.lf;
-    view(d.name,`<p class="soft">Noch ${q.length}, geschafft ${done} von ${total}</p><button id="flash"><strong lang="${la}">${esc(ask)}</strong><span id="ans" hidden></span></button><div id="ctl"></div><button class="text" id="say">Vorlesen</button>`,()=>open(d.id));
+    view(d.name,`<p class="soft">Noch ${q.length}, geschafft ${done} von ${total}</p><button id="flash"${Math.max(ask.length,ans.length)>28?' class="long"':''}><strong lang="${la}">${esc(ask)}</strong><span id="ans" hidden></span></button><div id="ctl"></div><button class="text" id="say">Vorlesen</button>`,()=>open(d.id));
     let shown=false;$('say').onclick=()=>speak(shown?ans:ask,shown?lb:la);
     const rate=ok=>{q.shift();
       if(ok){done++;if(!missed.has(c.id)&&!extra){c.box=Math.min(5,c.box+1);c.due=day(DAYS[c.box])}else if(missed.has(c.id))c.due=day(1)}
       else{missed.add(c.id);c.box=1;c.due=day();q.splice(Math.min(3,q.length),0,c)}
       save();next()};
     const show=typed=>{if(shown)return;shown=true;$('ans').hidden=false;$('ans').innerHTML=`<hr><strong lang="${lb}">${esc(ans)}</strong>`;
-      const ok=typed!==undefined&&matches(typed,ans);
+      const ok=typed!==undefined&&matches(typed,ans,lb);
       $('ctl').innerHTML=typed===undefined?'<div class="row"><button class="bad" id="no">Nicht gewusst</button><button class="good" id="yes">Gewusst</button></div>':ok?'<p>Richtig.</p><div class="row"><button class="good" id="yes">Weiter</button></div>':`<p>Deine Antwort: ${esc(typed)||'keine'}</p><div class="row"><button class="bad" id="no">Weiter</button><button id="yes">War doch richtig</button></div>`;
       $('yes').onclick=()=>rate(true);if($('no'))$('no').onclick=()=>rate(false);(typed!==undefined&&!ok?$('no'):$('yes')).focus({preventScroll:true})};
     if(type){$('ctl').innerHTML=`<form id="tf"><label for="ta">Antwort auf ${LANG[lb]}</label><input id="ta" lang="${lb}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><div class="row"><button class="main">Prüfen</button></div></form>`;$('tf').onsubmit=e=>{e.preventDefault();show($('ta').value.trim())};$('ta').focus({preventScroll:true})}

@@ -1,6 +1,6 @@
 // Erst Netz, sonst Zwischenspeicher: Updates kommen sofort an, offline läuft die letzte Version.
 const CACHE = 'vokabeltrainer-v1';
-const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'stapel.json', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
